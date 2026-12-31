@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from email.message import EmailMessage
+import smtplib
+import ssl
+from typing import Any, Protocol
+
+from .config import SmtpConfig, WatchConfig
+
+
+class Notifier(Protocol):
+    name: str
+    retry_delay_hours: float
+    max_attempts: int
+
+    def send(self, subject: str, items: list[dict[str, Any]]) -> None: ...
+
+
+def format_report(items: list[dict[str, Any]], header: str = "Reporte ML Watcher") -> str:
+    lines = [f"=== {header} ({len(items)}) ==="]
+    for it in items:
+        lines.append(f"- {it.get('title')}")
+        lines.append(
+            f"  Precio: {it.get('price')} {it.get('currency')} | Estado: {it.get('condition')} | Query: {it.get('query')}"
+        )
+        lines.append(f"  Link:   {it.get('permalink')}")
+    return "\n".join(lines)
+
+
+class EmailNotifier:
+    name = "email"
+
+    def __init__(self, cfg: SmtpConfig) -> None:
+        self.cfg = cfg
+        self.retry_delay_hours = cfg.retry_delay_hours
+        self.max_attempts = cfg.max_attempts
+
+    def _build_message(self, subject: str, items: list[dict[str, Any]]) -> EmailMessage:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = self.cfg.mail_from
+        msg["To"] = ", ".join(self.cfg.mail_to)
+        msg.set_content(format_report(items, header=subject))
+        return msg
+
+    def send(self, subject: str, items: list[dict[str, Any]]) -> None:
+        msg = self._build_message(subject, items)
+        context = ssl.create_default_context()
+
+        if self.cfg.use_starttls:
+            with smtplib.SMTP(self.cfg.host, self.cfg.port, timeout=self.cfg.timeout_seconds) as server:
+                server.ehlo()
+                server.starttls(context=context)
+                server.ehlo()
+                if self.cfg.username:
+                    server.login(self.cfg.username, self.cfg.password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP_SSL(
+                self.cfg.host,
+                self.cfg.port,
+                timeout=self.cfg.timeout_seconds,
+                context=context,
+            ) as server:
+                if self.cfg.username:
+                    server.login(self.cfg.username, self.cfg.password)
+                server.send_message(msg)
+
+
+def build_notifiers(cfg: WatchConfig, channels: list[str]) -> dict[str, Notifier]:
+    registry: dict[str, Notifier] = {}
+    for ch in channels:
+        normalized = ch.strip().lower()
+        if normalized == "email":
+            if cfg.smtp is None:
+                raise ValueError("Canal 'email' activado, pero falta configuración SMTP.")
+            registry["email"] = EmailNotifier(cfg.smtp)
+        else:
+            raise ValueError(f"Canal de notificación no soportado: '{ch}'")
+    return registry

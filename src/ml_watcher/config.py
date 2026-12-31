@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class SmtpConfig:
+    host: str
+    port: int
+    username: str
+    password: str
+    mail_from: str
+    mail_to: list[str]
+    use_starttls: bool = True
+    timeout_seconds: int = 20
+    retry_delay_hours: float = 6.0
+    max_attempts: int = 0  # 0 = reintentar hasta que funcione
+
+
+@dataclass(frozen=True)
+class WatchConfig:
+    site_id: str
+    queries: list[str]
+    required_keywords: list[str]
+    limit_per_query: int = 20
+    max_price: float | None = None
+    state_dir: Path = Path("./state")
+    enabled_channels: list[str] | None = None
+    smtp: SmtpConfig | None = None
+
+
+def load_config(path: Path) -> WatchConfig:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    smtp_raw = raw.get("smtp")
+    smtp_cfg = None
+    if smtp_raw:
+        username = os.environ.get("ML_WATCHER_SMTP_USER") or smtp_raw.get("username", "")
+        password = os.environ.get("ML_WATCHER_SMTP_PASS") or smtp_raw.get("password", "")
+        smtp_cfg = SmtpConfig(
+            host=smtp_raw["host"],
+            port=int(smtp_raw.get("port", 587)),
+            username=username,
+            password=password,
+            mail_from=smtp_raw["from"],
+            mail_to=list(smtp_raw["to"]),
+            use_starttls=bool(smtp_raw.get("starttls", True)),
+            timeout_seconds=int(smtp_raw.get("timeout_seconds", 20)),
+            retry_delay_hours=float(smtp_raw.get("retry_delay_hours", 6.0)),
+            max_attempts=int(smtp_raw.get("max_attempts", 0)),
+        )
+
+    notifications_raw = raw.get("notifications", {})
+    enabled_channels = list(notifications_raw.get("enabled", []))
+
+    return WatchConfig(
+        site_id=raw["site_id"],
+        queries=list(raw["queries"]),
+        required_keywords=list(raw.get("required_keywords", [])),
+        limit_per_query=int(raw.get("limit_per_query", 20)),
+        max_price=raw.get("max_price"),
+        state_dir=Path(raw.get("state_dir", "./state")),
+        enabled_channels=enabled_channels,
+        smtp=smtp_cfg,
+    )
