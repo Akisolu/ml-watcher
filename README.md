@@ -234,6 +234,8 @@ class MyNotifier:
 
 Register the channel in `build_notifiers()` and expose it as an accepted CLI `--channel` value. The channel name must match `Notifier.name`/the key used by the runner. Failure handling and queue persistence are provided by `runner.py` and `storage.py`; the implementation only needs to raise an exception when delivery fails.
 
+For a complete walkthrough (configuration, environment variables, CLI, secrets, tests and checklist), see [docs/adding-a-notifier.md](docs/adding-a-notifier.md).
+
 ## Tests
 
 The test suite uses `unittest` and mocked network behavior; it does not require network access.

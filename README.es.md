@@ -234,6 +234,8 @@ class MiNotifier:
 
 Registra el canal en `build_notifiers()` y expónlo como valor aceptado por `--channel` en la CLI. El nombre del canal debe coincidir con `Notifier.name` y con la clave usada por el runner. El manejo de fallos y la persistencia de la cola están implementados en `runner.py` y `storage.py`; la implementación solo necesita lanzar una excepción cuando falle la entrega.
 
+Para una guía completa paso a paso (configuración, variables de entorno, CLI, secrets, pruebas y checklist), consulta [docs/adding-a-notifier.md](docs/adding-a-notifier.md).
+
 ## Pruebas
 
 La suite de pruebas usa `unittest` y comportamiento de red simulado; no requiere acceso a red.
