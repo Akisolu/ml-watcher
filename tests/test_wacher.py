@@ -18,8 +18,8 @@ from ml_watcher.storage import StateStore
 def _make_config(state_dir: Path, *, smtp: SmtpConfig | None = None) -> WatchConfig:
     return WatchConfig(
         site_id="MLV",
-        queries=["wii u gamepad"],
-        required_keywords=["wii u", "gamepad"],
+        queries=["conectores rj45"],
+        required_keywords=["rj45"],
         limit_per_query=10,
         max_price=100.0,
         state_dir=state_dir,
@@ -31,7 +31,7 @@ def _make_config(state_dir: Path, *, smtp: SmtpConfig | None = None) -> WatchCon
 def _sample_item(item_id: str = "MLV123", price: float = 45.0) -> dict:
     return {
         "id": item_id,
-        "title": "Cargador Wii U GamePad original",
+        "title": "Conector RJ45 categoría 6",
         "price": price,
         "currency_id": "USD",
         "condition": "used",
