@@ -1,11 +1,11 @@
 {
   "site_id": "MLV",
   "queries": [
-    "wii u gamepad"
+    "cargador wii u gamepad",
+    "cargador gamepad wii u"
   ],
   "required_keywords": [
-    "wii u",
-    "gamepad"
+    "cargador"
   ],
   "limit_per_query": 20,
   "max_price": null,
