@@ -36,6 +36,9 @@ class WatchConfig:
     - ``max_price``: precio máximo inclusivo; ``None`` desactiva el filtro.
     - ``enabled_channels``: canales por defecto cuando ``run_watcher`` no recibe una
       lista explícita; ``None`` y ``[]`` equivalen a "ningún canal".
+    - ``ml_access_token``: token OAuth para la API de MercadoLibre; se lee de la
+      variable de entorno ``ML_WATCHER_ML_ACCESS_TOKEN`` (el endpoint público puede
+      responder 403 a peticiones anónimas).
     """
 
     site_id: str
@@ -46,6 +49,7 @@ class WatchConfig:
     state_dir: Path = Path("./state")
     enabled_channels: list[str] | None = None
     smtp: SmtpConfig | None = None
+    ml_access_token: str | None = None
 
 
 def load_config(path: Path) -> WatchConfig:
@@ -82,4 +86,5 @@ def load_config(path: Path) -> WatchConfig:
         state_dir=Path(raw.get("state_dir", "./state")),
         enabled_channels=enabled_channels,
         smtp=smtp_cfg,
+        ml_access_token=os.environ.get("ML_WATCHER_ML_ACCESS_TOKEN") or None,
     )

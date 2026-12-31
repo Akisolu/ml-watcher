@@ -9,6 +9,21 @@ The project uses only the Python standard library.
 - `main` is the public, reusable template. It contains the generic source modules, `config.example.json`, unit tests, and CI.
 - Dedicated branches such as `watch/<topic>` contain topic-specific searches, filters, configuration, and scheduled workflows. Search rules should live in those branches rather than being added to the generic template.
 
+### Scheduled workflows and the default branch
+
+GitHub Actions only triggers `schedule` workflows from the repository's **default branch**. A workflow file that exists only on a `watch/<topic>` branch will not run on a schedule unless that branch is the default branch.
+
+For that reason, the scheduled workflow for the Wii U GamePad watch (`watch-wii-u-gamepad`) lives in `main` at `.github/workflows/watch-wii-u-gamepad.yml`. It checks out `watch/wii-u-gamepad` to read `config.watch.json`, runs the watcher with `--no-report`, and commits the updated `watch-state/` back to that branch. This is an intentional exception to the branch strategy, kept in `main` only because of how GitHub schedules workflows. It couples the reusable template to a specific watch and should be avoided when possible.
+
+Guidance for new users:
+
+- Preferred: use one repository per watch and make its `watch/<topic>` branch the default branch, so the scheduled workflow can live in that branch together with its config and state.
+- If you keep a shared template repository, isolate scheduled workflows in a dedicated deployment branch/repository, or accept this documented exception and remove it when reusing the template for another watcher.
+
+The example workflow expects these repository secrets: `ML_WATCHER_SMTP_HOST`, `ML_WATCHER_SMTP_PORT`, `ML_WATCHER_SMTP_STARTTLS`, `ML_WATCHER_SMTP_FROM`, `ML_WATCHER_SMTP_TO` (comma-separated), `ML_WATCHER_SMTP_USER`, and `ML_WATCHER_SMTP_PASS`. The watch branch's `config.watch.json` contains only searches, filters, and the state directory; SMTP values are injected at runtime so addresses and credentials never live in git.
+
+The workflow also expects MercadoLibre OAuth secrets: `ML_WATCHER_ML_CLIENT_ID`, `ML_WATCHER_ML_CLIENT_SECRET`, and `ML_WATCHER_ML_REFRESH_TOKEN`. Because MercadoLibre rotates the refresh token on every use, the workflow refreshes it at the start of each run and saves the new value back to `ML_WATCHER_ML_REFRESH_TOKEN` using `gh secret set`; that requires a `ML_WATCHER_GH_PAT` secret holding a token with write access to repository secrets.
+
 ## Architecture
 
 ```text
@@ -135,6 +150,43 @@ export ML_WATCHER_SMTP_PASS='password'
 
 `max_attempts` is `0` by default, meaning retry until delivery succeeds. A positive value discards an alert after that many attempts.
 
+## MercadoLibre API authentication (OAuth)
+
+MercadoLibre may respond `403 Forbidden` to anonymous searches. The fetcher sends `Authorization: Bearer <token>` when the `ML_WATCHER_ML_ACCESS_TOKEN` environment variable is set (loaded into `WatchConfig.ml_access_token`).
+
+To obtain the initial tokens:
+
+1. Create an application in the MercadoLibre DevCenter for your country (for Venezuela: `https://developers.mercadolibre.com.ve/devcenter/`). Register an HTTPS redirect URI (for example `https://example.com/callback`), enable read scope and offline access, and keep PKCE disabled for this simple flow. Note the APP ID and Secret Key.
+2. Generate the authorization URL and open it in a browser:
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth auth-url \
+  --client-id APP_ID \
+  --redirect-uri https://example.com/callback
+```
+
+3. Log in, authorize the application, and copy the `code` parameter from the redirect URL in the browser's address bar (the page itself may not load).
+4. Exchange the code for tokens:
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth exchange \
+  --client-id APP_ID \
+  --client-secret SECRET_KEY \
+  --code CODE \
+  --redirect-uri https://example.com/callback
+```
+
+Save the `refresh_token` from the output. Access tokens expire after a few hours (`expires_in`). Refresh tokens are single-use: each refresh returns a new `refresh_token` that replaces the previous one.
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth refresh \
+  --client-id APP_ID \
+  --client-secret SECRET_KEY \
+  --refresh-token REFRESH_TOKEN
+```
+
+Use the resulting `access_token` as `ML_WATCHER_ML_ACCESS_TOKEN` for local runs. The scheduled workflow performs the refresh and secret rotation automatically.
+
 ## Notifications and retries
 
 For each active channel, the runner sends only items not yet marked as seen for that channel. A successful delivery marks the item as seen for that channel. If delivery fails, the alert is appended to `pending_alerts.json` and the item remains unseen for that channel.
@@ -187,4 +239,4 @@ MercadoLibre's public `GET /sites/{site_id}/search` endpoint can return `403 For
 }
 ```
 
-When a query fails, `collect_candidates` records the error. It does not create or modify `seen_items.json` or `pending_alerts.json` as a side effect of a query failure. If every query fails, it raises `RuntimeError`, unless `fallback_items` are supplied and at least one fallback item matches the configured filters. `collect_candidates(..., fallback_items=[...])` can therefore support offline tests and fixtures. `fetch_from_json_fixture()` can also load a JSON list or an object containing a `results` list.
+When a query fails, `collect_candidates` records the error. An access token is required for reliable access: see "MercadoLibre API authentication (OAuth)". `collect_candidates` does not create or modify `seen_items.json` or `pending_alerts.json` as a side effect of a query failure. If every query fails, it raises `RuntimeError`, unless `fallback_items` are supplied and at least one fallback item matches the configured filters. `collect_candidates(..., fallback_items=[...])` can therefore support offline tests and fixtures. `fetch_from_json_fixture()` can also load a JSON list or an object containing a `results` list.

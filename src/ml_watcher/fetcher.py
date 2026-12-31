@@ -11,25 +11,32 @@ import urllib.request
 from .config import WatchConfig
 
 LOG = logging.getLogger("ml_watcher.fetcher")
-FetcherFn = Callable[[str, str, int], list[dict[str, Any]]]
+FetcherFn = Callable[..., list[dict[str, Any]]]
 
 
-def fetch_mercadolibre_api(site_id: str, query: str, limit: int) -> list[dict[str, Any]]:
-    """Consulta el endpoint público de búsqueda de MercadoLibre.
+def fetch_mercadolibre_api(
+    site_id: str,
+    query: str,
+    limit: int,
+    *,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta el endpoint de búsqueda de MercadoLibre.
 
     Devuelve la lista ``results`` (vacía si falta o no es una lista). El endpoint
-    puede responder ``403 Forbidden`` a peticiones anónimas; la excepción se propaga
-    para que ``collect_candidates`` la registre y aplique el fallback.
+    puede responder ``403 Forbidden`` a peticiones anónimas; si se recibe
+    ``access_token`` se envía como ``Authorization: Bearer``. La excepción se
+    propaga para que ``collect_candidates`` la registre y aplique el fallback.
     """
     params = urllib.parse.urlencode({"q": query, "limit": limit})
     url = f"https://api.mercadolibre.com/sites/{site_id}/search?{params}"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "ml-watcher/1.0",
-            "Accept": "application/json",
-        },
-    )
+    headers = {
+        "User-Agent": "ml-watcher/1.0",
+        "Accept": "application/json",
+    }
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     results = data.get("results", [])
@@ -88,7 +95,15 @@ def collect_candidates(
 
     for query in cfg.queries:
         try:
-            raw_items = fetcher(cfg.site_id, query, cfg.limit_per_query)
+            if cfg.ml_access_token:
+                raw_items = fetcher(
+                    cfg.site_id,
+                    query,
+                    cfg.limit_per_query,
+                    access_token=cfg.ml_access_token,
+                )
+            else:
+                raw_items = fetcher(cfg.site_id, query, cfg.limit_per_query)
         except Exception as exc:
             msg = f"Consulta '{query}' falló: {exc}"
             LOG.warning(msg)
