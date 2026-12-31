@@ -28,7 +28,7 @@ tests/
 
 config.example.json  # Plantilla genérica
 config.watch.json    # Configuración del watch (solo rama watch/wii-u-gamepad)
-.github/workflows/   # Workflow programado (vive en main, ver más abajo)
+.github/workflows/   # CI, workflow programado del watch y Test Email manual
 README.md / README.es.md
 ```
 
@@ -76,6 +76,7 @@ python -m ml_watcher.cli --config config.json                # reporte en consol
 python -m ml_watcher.cli --config config.json --no-report    # sin salida de reporte
 python -m ml_watcher.cli --config config.json --notify-email # activa canal email
 python -m ml_watcher.cli --config config.json --channel email
+python -m ml_watcher.cli --config config.json --test-email    # envía correo real de prueba
 ```
 
 Bash/Linux:
@@ -126,6 +127,11 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 Las pruebas simulan la red con `unittest.mock`; no necesitan acceso a internet ni credenciales.
 
+### 5. Probar el envío real de correo
+
+- Local: `python -m ml_watcher.cli --config config.json --test-email` envía un correo real a `smtp.to` y termina sin consultar MercadoLibre ni tocar estado.
+- GitHub: **Actions → Test Email → Run workflow** (`.github/workflows/test-email.yml`, solo `workflow_dispatch`) valida los secrets `ML_WATCHER_SMTP_HOST`, `ML_WATCHER_SMTP_FROM` y `ML_WATCHER_SMTP_TO`, renderiza `config.json` desde `config.example.json`, usa `ML_WATCHER_SMTP_USER`/`ML_WATCHER_SMTP_PASS` y envía el correo de prueba a `ML_WATCHER_SMTP_TO`.
+
 ## Para editar el código (personas y agentes)
 
 ### Reglas del proyecto
@@ -135,7 +141,7 @@ Las pruebas simulan la red con `unittest.mock`; no necesitan acceso a internet n
 - **Configuración:** agrega campos nuevos a `WatchConfig`/`SmtpConfig` con valor por defecto y documenta el campo en `config.example.json`, `README.md` y `README.es.md`. Las credenciales se leen de variables de entorno y sobrescriben el JSON.
 - **Fetcher:** `fetch_mercadolibre_api(site_id, query, limit, *, access_token=None)` debe seguir enviando `Authorization: Bearer` solo si hay token. `collect_candidates` registra errores por consulta, aplica `fallback_items` si todas fallan y lanza `RuntimeError` si no hay coincidencias de respaldo. Un fallo de consulta **no** debe crear ni modificar `seen_items.json` ni `pending_alerts.json`.
 - **Estado:** toda escritura JSON pasa por `storage.py` (temporal + `Path.replace`) para mantener atomicidad. No escribas estado directamente desde el fetcher o los notifiers.
-- **Notifiers:** implementa el protocolo `Notifier` (`name`, `retry_delay_hours`, `max_attempts`, `send(subject, items)`), regístralo en `build_notifiers()` y expón el nombre en `--channel`. Lanza excepción si falla la entrega; el runner y `storage.py` manejan reintentos y deduplicación.
+- **Notifiers:** implementa el protocolo `Notifier` (`name`, `retry_delay_hours`, `max_attempts`, `send(subject, items)`), regístralo en `build_notifiers()` y expón el nombre en `--channel`. Lanza excepción si falla la entrega; el runner y `storage.py` manejan reintentos y deduplicación. `send_test_email(cfg)` y `--test-email` deben enviar un correo real sin consultar MercadoLibre ni modificar estado.
 - **Pruebas:** usa `unittest`, sin red real. En `main` los fixtures deben ser genéricos (por ejemplo RJ45), nunca específicos de Wii U ni de un watch concreto. Agrega pruebas para cada cambio de comportamiento y ejecuta la suite completa antes de commitear.
 - **Secretos:** nunca escribas correos, contraseñas, tokens, PATs ni `config.json` en el repo. No imprimas tokens en logs; en GitHub Actions usa `::add-mask::`.
 - **Workflows:** cualquier secret nuevo debe pasarse por `env:` desde `${{ secrets.* }}` y documentarse en ambos READMEs. Si agregas un workflow programado, recuerda que `schedule` solo corre desde la rama por defecto.
@@ -148,7 +154,7 @@ Las pruebas simulan la red con `unittest.mock`; no necesitan acceso a internet n
 2. No hay secretos, `config.json`, `watch-state/` ni archivos temporales en `git status`.
 3. Los cambios de un tema concreto van en su rama `watch/<tema>`, no en `main` (salvo la excepción documentada del workflow programado).
 4. `README.md`, `README.es.md` y `AGENTS.md` reflejan el cambio.
-5. El workflow programado sigue siendo válido si tocaste `config.py`, `fetcher.py`, `oauth.py` o el propio YAML.
+5. Los workflows programado y `test-email.yml` siguen siendo válidos si tocaste `config.py`, `fetcher.py`, `notifiers.py`, `oauth.py`, `cli.py` o los propios YAML.
 
 ## Limitaciones conocidas
 
