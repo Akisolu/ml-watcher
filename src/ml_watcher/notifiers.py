@@ -76,6 +76,30 @@ class EmailNotifier:
                 server.send_message(msg)
 
 
+def send_test_email(cfg: WatchConfig) -> None:
+    """Envía un correo real de prueba usando la configuración SMTP del watcher.
+
+    No consulta MercadoLibre ni toca el estado; solo valida que la configuración
+    SMTP y las credenciales puedan entregar un mensaje a ``smtp.mail_to``.
+    """
+    if cfg.smtp is None:
+        raise ValueError("Canal 'email' solicitado, pero falta configuración SMTP.")
+    EmailNotifier(cfg.smtp).send(
+        "[ML Watcher] Correo de prueba",
+        [
+            {
+                "id": "test-email",
+                "title": "Prueba de configuración SMTP de ml-watcher",
+                "price": 0,
+                "currency": "",
+                "condition": "test",
+                "query": "correo de prueba",
+                "permalink": "https://github.com/Akisolu/ml-watcher",
+            }
+        ],
+    )
+
+
 def build_notifiers(cfg: WatchConfig, channels: list[str]) -> dict[str, Notifier]:
     """Construye el registro de canales activos.
 

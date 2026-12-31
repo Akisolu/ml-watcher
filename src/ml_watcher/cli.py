@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 from .config import load_config
+from .notifiers import send_test_email
 from .runner import run_watcher
 
 
@@ -24,6 +25,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=[],
         help="Añade un canal de notificación explícito (ej. --channel email).",
     )
+    parser.add_argument(
+        "--test-email",
+        action="store_true",
+        help="Envía un correo real de prueba usando la configuración SMTP y termina sin consultar MercadoLibre.",
+    )
     return parser.parse_args(argv)
 
 
@@ -31,6 +37,14 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     args = parse_args(argv)
     cfg = load_config(args.config)
+
+    if args.test_email:
+        try:
+            send_test_email(cfg)
+        except ValueError as exc:
+            raise SystemExit(f"Error: {exc}") from exc
+        logging.getLogger("ml_watcher.cli").info("Correo de prueba enviado.")
+        return
 
     # --channel y --notify-email se fusionan sin duplicar "email".
     # Un --channel explícito (aunque sea solo) reemplaza a notifications.enabled.

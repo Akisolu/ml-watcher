@@ -1,0 +1,84 @@
+name: Test Email
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send-test-email:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Validate required SMTP secrets
+        env:
+          ML_WATCHER_SMTP_HOST: ${{ secrets.ML_WATCHER_SMTP_HOST }}
+          ML_WATCHER_SMTP_FROM: ${{ secrets.ML_WATCHER_SMTP_FROM }}
+          ML_WATCHER_SMTP_TO: ${{ secrets.ML_WATCHER_SMTP_TO }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+
+          required = [
+              "ML_WATCHER_SMTP_HOST",
+              "ML_WATCHER_SMTP_FROM",
+              "ML_WATCHER_SMTP_TO",
+          ]
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              print("Faltan secrets SMTP requeridos: " + ", ".join(missing))
+              sys.exit(1)
+          PY
+
+      - name: Render config from secrets
+        env:
+          ML_WATCHER_SMTP_HOST: ${{ secrets.ML_WATCHER_SMTP_HOST }}
+          ML_WATCHER_SMTP_PORT: ${{ secrets.ML_WATCHER_SMTP_PORT }}
+          ML_WATCHER_SMTP_STARTTLS: ${{ secrets.ML_WATCHER_SMTP_STARTTLS }}
+          ML_WATCHER_SMTP_FROM: ${{ secrets.ML_WATCHER_SMTP_FROM }}
+          ML_WATCHER_SMTP_TO: ${{ secrets.ML_WATCHER_SMTP_TO }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          cfg = json.loads(Path("config.example.json").read_text(encoding="utf-8"))
+          cfg["smtp"] = {
+              "host": os.environ["ML_WATCHER_SMTP_HOST"],
+              "port": int(os.environ.get("ML_WATCHER_SMTP_PORT") or 587),
+              "username": "",
+              "password": "",
+              "from": os.environ["ML_WATCHER_SMTP_FROM"],
+              "to": [
+                  addr.strip()
+                  for addr in os.environ.get("ML_WATCHER_SMTP_TO", "").split(",")
+                  if addr.strip()
+              ],
+              "starttls": os.environ.get("ML_WATCHER_SMTP_STARTTLS", "true").lower()
+              not in {"0", "false", "no"},
+              "timeout_seconds": 20,
+              "retry_delay_hours": 6.0,
+              "max_attempts": 0,
+          }
+          Path("config.json").write_text(
+              json.dumps(cfg, indent=2, ensure_ascii=False),
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Send test email
+        env:
+          ML_WATCHER_SMTP_USER: ${{ secrets.ML_WATCHER_SMTP_USER }}
+          ML_WATCHER_SMTP_PASS: ${{ secrets.ML_WATCHER_SMTP_PASS }}
+          PYTHONPATH: src
+        run: python -m ml_watcher.cli --config config.json --test-email

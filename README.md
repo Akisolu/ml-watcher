@@ -92,6 +92,24 @@ The CLI accepts:
 - `--no-report`: disables the final terminal report.
 - `--notify-email`: enables the `email` channel.
 - `--channel NAME`: enables a channel explicitly; currently, only `email` is supported.
+- `--test-email`: sends a real test email using the configured SMTP settings and exits without querying MercadoLibre or touching state.
+
+### Sending a test email
+
+To verify SMTP delivery locally, make sure `config.json` (or the file passed with `--config`) contains a `smtp` section, then run:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m ml_watcher.cli --config config.json --test-email
+```
+
+```bash
+PYTHONPATH=src python -m ml_watcher.cli --config config.json --test-email
+```
+
+The message is sent to every address in `smtp.to` with subject `[ML Watcher] Correo de prueba`. Username and password can be supplied through `ML_WATCHER_SMTP_USER` and `ML_WATCHER_SMTP_PASS` as usual.
+
+From GitHub, trigger the manual **Actions → Test Email → Run workflow** workflow (`.github/workflows/test-email.yml`). It only requires the `ML_WATCHER_SMTP_*` repository secrets, sends to `ML_WATCHER_SMTP_TO`, does not query MercadoLibre, and does not modify `watch-state/`.
 
 ## Configuration
 
