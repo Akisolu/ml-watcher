@@ -1,0 +1,86 @@
+name: Watch Wii U GamePad
+
+on:
+  schedule:
+    # Cada 6 horas (UTC). GitHub solo dispara `schedule` desde la rama por defecto;
+    # por eso este workflow vive en main y hace checkout de watch/wii-u-gamepad.
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: watch-wii-u-gamepad
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout watch branch
+        uses: actions/checkout@v4
+        with:
+          ref: watch/wii-u-gamepad
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Render config from secrets
+        env:
+          ML_WATCHER_SMTP_HOST: ${{ secrets.ML_WATCHER_SMTP_HOST }}
+          ML_WATCHER_SMTP_PORT: ${{ secrets.ML_WATCHER_SMTP_PORT }}
+          ML_WATCHER_SMTP_STARTTLS: ${{ secrets.ML_WATCHER_SMTP_STARTTLS }}
+          ML_WATCHER_SMTP_FROM: ${{ secrets.ML_WATCHER_SMTP_FROM }}
+          ML_WATCHER_SMTP_TO: ${{ secrets.ML_WATCHER_SMTP_TO }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          cfg = json.loads(Path("config.watch.json").read_text(encoding="utf-8"))
+          cfg["smtp"] = {
+              "host": os.environ["ML_WATCHER_SMTP_HOST"],
+              "port": int(os.environ.get("ML_WATCHER_SMTP_PORT") or 587),
+              "username": "",
+              "password": "",
+              "from": os.environ["ML_WATCHER_SMTP_FROM"],
+              "to": [
+                  addr.strip()
+                  for addr in os.environ.get("ML_WATCHER_SMTP_TO", "").split(",")
+                  if addr.strip()
+              ],
+              "starttls": os.environ.get("ML_WATCHER_SMTP_STARTTLS", "true").lower()
+              not in {"0", "false", "no"},
+              "timeout_seconds": 20,
+              "retry_delay_hours": 6.0,
+              "max_attempts": 0,
+          }
+          Path("config.json").write_text(
+              json.dumps(cfg, indent=2, ensure_ascii=False),
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Run watcher
+        env:
+          ML_WATCHER_SMTP_USER: ${{ secrets.ML_WATCHER_SMTP_USER }}
+          ML_WATCHER_SMTP_PASS: ${{ secrets.ML_WATCHER_SMTP_PASS }}
+          PYTHONPATH: src
+        run: python -m ml_watcher.cli --config config.json --notify-email --no-report
+
+      - name: Persist state
+        run: |
+          if [ -z "$(git status --porcelain -- watch-state)" ]; then
+            echo "Sin cambios de estado."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add watch-state
+          git commit -m "chore(watch): update wii u gamepad state"
+          git pull --rebase origin watch/wii-u-gamepad
+          git push origin HEAD:watch/wii-u-gamepad
