@@ -9,6 +9,19 @@ El proyecto usa únicamente la biblioteca estándar de Python.
 - `main` es la plantilla pública y reutilizable. Contiene los módulos genéricos, `config.example.json`, las pruebas unitarias y la integración continua.
 - Las ramas dedicadas, como `watch/<tema>`, contienen búsquedas, filtros, configuración y workflows programados específicos del usuario. Las reglas de búsqueda deben mantenerse en esas ramas, no en la plantilla genérica.
 
+### Workflows programados y rama por defecto
+
+GitHub Actions solo dispara workflows `schedule` desde la **rama por defecto** del repositorio. Un workflow que exista únicamente en una rama `watch/<tema>` no se ejecutará de forma programada salvo que esa rama sea la rama por defecto.
+
+Por esa razón, el workflow programado del monitoreo de Wii U GamePad (`watch-wii-u-gamepad`) vive en `main`, en `.github/workflows/watch-wii-u-gamepad.yml`. Hace checkout de `watch/wii-u-gamepad` para leer `config.watch.json`, ejecuta el watcher con `--no-report` y devuelve el `watch-state/` actualizado a esa rama. Es una excepción intencional a la estrategia de ramas, mantenida en `main` solo por cómo programa GitHub los workflows. Acopla la plantilla reutilizable a un monitoreo concreto y conviene evitarla cuando sea posible.
+
+Guía para nuevos usuarios:
+
+- Preferido: usa un repositorio por monitoreo y haz que su rama `watch/<tema>` sea la rama por defecto, así el workflow programado vive en esa misma rama junto con su configuración y estado.
+- Si mantienes un repositorio plantilla compartido, aísla los workflows programados en una rama/repositorio de despliegue dedicado, o acepta esta excepción documentada y elimínala al reutilizar la plantilla para otro monitoreo.
+
+El workflow de ejemplo espera estos secrets del repositorio: `ML_WATCHER_SMTP_HOST`, `ML_WATCHER_SMTP_PORT`, `ML_WATCHER_SMTP_STARTTLS`, `ML_WATCHER_SMTP_FROM`, `ML_WATCHER_SMTP_TO` (separados por coma), `ML_WATCHER_SMTP_USER` y `ML_WATCHER_SMTP_PASS`. El `config.watch.json` de la rama solo contiene búsquedas, filtros y el directorio de estado; los valores SMTP se inyectan en tiempo de ejecución para que direcciones y credenciales nunca queden en git.
+
 ## Arquitectura
 
 ```text

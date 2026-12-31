@@ -9,6 +9,19 @@ The project uses only the Python standard library.
 - `main` is the public, reusable template. It contains the generic source modules, `config.example.json`, unit tests, and CI.
 - Dedicated branches such as `watch/<topic>` contain topic-specific searches, filters, configuration, and scheduled workflows. Search rules should live in those branches rather than being added to the generic template.
 
+### Scheduled workflows and the default branch
+
+GitHub Actions only triggers `schedule` workflows from the repository's **default branch**. A workflow file that exists only on a `watch/<topic>` branch will not run on a schedule unless that branch is the default branch.
+
+For that reason, the scheduled workflow for the Wii U GamePad watch (`watch-wii-u-gamepad`) lives in `main` at `.github/workflows/watch-wii-u-gamepad.yml`. It checks out `watch/wii-u-gamepad` to read `config.watch.json`, runs the watcher with `--no-report`, and commits the updated `watch-state/` back to that branch. This is an intentional exception to the branch strategy, kept in `main` only because of how GitHub schedules workflows. It couples the reusable template to a specific watch and should be avoided when possible.
+
+Guidance for new users:
+
+- Preferred: use one repository per watch and make its `watch/<topic>` branch the default branch, so the scheduled workflow can live in that branch together with its config and state.
+- If you keep a shared template repository, isolate scheduled workflows in a dedicated deployment branch/repository, or accept this documented exception and remove it when reusing the template for another watcher.
+
+The example workflow expects these repository secrets: `ML_WATCHER_SMTP_HOST`, `ML_WATCHER_SMTP_PORT`, `ML_WATCHER_SMTP_STARTTLS`, `ML_WATCHER_SMTP_FROM`, `ML_WATCHER_SMTP_TO` (comma-separated), `ML_WATCHER_SMTP_USER`, and `ML_WATCHER_SMTP_PASS`. The watch branch's `config.watch.json` contains only searches, filters, and the state directory; SMTP values are injected at runtime so addresses and credentials never live in git.
+
 ## Architecture
 
 ```text
