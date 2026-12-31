@@ -33,11 +33,13 @@ src/ml_watcher/
 ├── config.py     # SmtpConfig, WatchConfig y carga JSON/entorno
 ├── fetcher.py    # Consulta API, filtros, normalización y fallback_items
 ├── notifiers.py  # Protocolo Notifier, formato de reporte y EmailNotifier
+├── oauth.py      # Helper OAuth de MercadoLibre (auth-url, exchange, refresh)
 ├── runner.py     # Drenado de cola, deduplicación por canal y despacho
 └── storage.py    # Escritura JSON atómica y estado de vistos/cola
 
 tests/
-└── test_wacher.py
+├── test_wacher.py  # Fetcher, filtros, runner, cola, 403 y fallback (fixture genérica RJ45)
+└── test_oauth.py   # OAuth, bearer token y URL de autorización
 ```
 
 El estado de ejecución se guarda dentro de `state_dir`:
@@ -240,3 +242,7 @@ El endpoint público `GET /sites/{site_id}/search` de MercadoLibre puede respond
 ```
 
 Cuando falla una consulta, `collect_candidates` registra el error. Para acceso confiable se necesita un access token: ver "Autenticación de la API de MercadoLibre (OAuth)". `collect_candidates` no crea ni modifica `seen_items.json` ni `pending_alerts.json` como efecto secundario de un fallo de consulta. Si todas las consultas fallan, genera `RuntimeError`, a menos que se proporcionen `fallback_items` y al menos uno coincida con los filtros configurados. Por lo tanto, `collect_candidates(..., fallback_items=[...])` permite pruebas offline y fixtures. `fetch_from_json_fixture()` también puede cargar una lista JSON o un objeto que contenga una lista `results`.
+
+## Licencia
+
+Distribuido bajo la licencia MIT. Consulta [LICENSE](LICENSE).

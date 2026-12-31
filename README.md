@@ -33,11 +33,13 @@ src/ml_watcher/
 ├── config.py     # SmtpConfig, WatchConfig, JSON and environment loading
 ├── fetcher.py    # API query, filters, normalization and fallback items
 ├── notifiers.py  # Notifier protocol, report formatting and EmailNotifier
+├── oauth.py      # MercadoLibre OAuth helper (auth-url, exchange, refresh)
 ├── runner.py     # Retry queue draining, channel deduplication and dispatch
 └── storage.py    # Atomic JSON writes and watched/queued item state
 
 tests/
-└── test_wacher.py
+├── test_wacher.py  # Fetcher, filters, runner, queue, 403 and fallback (generic RJ45 fixture)
+└── test_oauth.py   # OAuth, bearer token and authorization URL
 ```
 
 Runtime state is stored under `state_dir`:
@@ -240,3 +242,7 @@ MercadoLibre's public `GET /sites/{site_id}/search` endpoint can return `403 For
 ```
 
 When a query fails, `collect_candidates` records the error. An access token is required for reliable access: see "MercadoLibre API authentication (OAuth)". `collect_candidates` does not create or modify `seen_items.json` or `pending_alerts.json` as a side effect of a query failure. If every query fails, it raises `RuntimeError`, unless `fallback_items` are supplied and at least one fallback item matches the configured filters. `collect_candidates(..., fallback_items=[...])` can therefore support offline tests and fixtures. `fetch_from_json_fixture()` can also load a JSON list or an object containing a `results` list.
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE).
