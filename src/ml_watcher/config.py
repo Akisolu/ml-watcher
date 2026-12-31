@@ -8,6 +8,13 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class SmtpConfig:
+    """Configuración del canal de correo.
+
+    ``use_starttls=True`` negocia STARTTLS sobre un SMTP normal (p. ej. puerto 587);
+    ``False`` abre directamente una conexión SMTP_SSL (p. ej. puerto 465).
+    ``max_attempts=0`` significa reintentar hasta que la entrega tenga éxito.
+    """
+
     host: str
     port: int
     username: str
@@ -22,6 +29,15 @@ class SmtpConfig:
 
 @dataclass(frozen=True)
 class WatchConfig:
+    """Configuración de una corrida del monitor.
+
+    - ``required_keywords``: términos que deben aparecer en el título; vacío desactiva
+      el filtro y, si hay varios, basta con que coincida cualquiera (OR).
+    - ``max_price``: precio máximo inclusivo; ``None`` desactiva el filtro.
+    - ``enabled_channels``: canales por defecto cuando ``run_watcher`` no recibe una
+      lista explícita; ``None`` y ``[]`` equivalen a "ningún canal".
+    """
+
     site_id: str
     queries: list[str]
     required_keywords: list[str]
@@ -37,6 +53,7 @@ def load_config(path: Path) -> WatchConfig:
     smtp_raw = raw.get("smtp")
     smtp_cfg = None
     if smtp_raw:
+        # Las variables de entorno tienen prioridad sobre las credenciales del JSON.
         username = os.environ.get("ML_WATCHER_SMTP_USER") or smtp_raw.get("username", "")
         password = os.environ.get("ML_WATCHER_SMTP_PASS") or smtp_raw.get("password", "")
         smtp_cfg = SmtpConfig(
@@ -53,6 +70,7 @@ def load_config(path: Path) -> WatchConfig:
         )
 
     notifications_raw = raw.get("notifications", {})
+    # Sin sección ``notifications`` no se habilita ningún canal por configuración.
     enabled_channels = list(notifications_raw.get("enabled", []))
 
     return WatchConfig(

@@ -32,6 +32,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     cfg = load_config(args.config)
 
+    # --channel y --notify-email se fusionan sin duplicar "email".
+    # Un --channel explícito (aunque sea solo) reemplaza a notifications.enabled.
     channels = list(args.channels)
     if args.notify_email and "email" not in channels:
         channels.append("email")

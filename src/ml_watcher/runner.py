@@ -17,6 +17,13 @@ def _flush_pending_queue(
     notifiers: dict[str, Notifier],
     seen_map: dict[str, list[str]],
 ) -> bool:
+    """Reintenta las alertas pendientes cuya hora de reintento ya venció.
+
+    Devuelve ``True`` si marcó algún ítem como visto (para que el caller persista
+    ``seen_map``). Un envío exitoso saca la entrada de la cola y marca los ítems
+    para ese canal; un fallo incrementa ``attempts``, reprograma ``next_retry_at`` y
+    descarta la entrada si se alcanzó ``max_attempts``.
+    """
     queue = store.load_queue()
     if not queue:
         return False
@@ -26,6 +33,7 @@ def _flush_pending_queue(
     dirty_seen = False
 
     for entry in queue:
+        # Si el canal ya no está activo, la alerta se conserva para futuras corridas.
         channel = str(entry.get("channel", "email")).lower()
         notifier = notifiers.get(channel)
         if notifier is None:
@@ -68,16 +76,25 @@ def run_watcher(
     print_report: bool = True,
     channels: list[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """Ejecuta un ciclo: drena la cola, colecta candidatos y notifica o encola.
+
+    ``channels`` explícito reemplaza a ``cfg.enabled_channels``; si ambos están
+    vacíos no hay notificadores y el reporte se marca con el canal sintético
+    ``console``. Con notificadores, un ítem se considera nuevo si le falta al menos
+    un canal activo en ``seen_map`` (el filtrado por canal se repite al enviar).
+    """
     active_channels = list(channels) if channels is not None else list(cfg.enabled_channels or [])
     notifiers = build_notifiers(cfg, active_channels)
     store = StateStore(cfg.state_dir)
     seen_map = store.load_seen()
 
+    # Primero se intenta entregar lo encolado; si se marcó algo como visto se persiste.
     if notifiers and _flush_pending_queue(store, notifiers, seen_map):
         store.save_seen(seen_map)
 
     candidates = collect_candidates(cfg)
     if notifiers:
+        # Nuevo = falta al menos un canal activo; el filtro exacto se hace al enviar.
         new_items = [
             it
             for it in candidates
@@ -95,6 +112,7 @@ def run_watcher(
         print(format_report(new_items, header=subject))
 
     if not notifiers:
+        # Sin canales externos, el reporte de terminal actúa como canal "console".
         for it in new_items:
             store.mark_seen(seen_map, it["id"], "console")
         store.save_seen(seen_map)
@@ -111,6 +129,8 @@ def run_watcher(
                 store.mark_seen(seen_map, it["id"], ch_name)
         except Exception as exc:
             LOG.warning("Canal '%s' no disponible (%s). Encolando para reintento.", ch_name, exc)
+            # Nota: enqueue_alert no deduplica contra la cola; un fallo repetido en
+            # corridas distintas puede agregar entradas nuevas además de las pendientes.
             store.enqueue_alert(
                 ch_name,
                 subject,

@@ -7,6 +7,11 @@ from typing import Any
 
 
 def atomic_write_json(path: Path, payload: Any) -> None:
+    """Escribe JSON de forma atómica: primero un ``*.tmp`` y luego ``replace``.
+
+    Así se evita dejar el archivo de estado truncado o corrupto si el proceso se
+    interrumpe a mitad de la escritura.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
     tmp_path.write_text(
@@ -36,6 +41,7 @@ class StateStore:
 
     @staticmethod
     def mark_seen(seen_map: dict[str, list[str]], item_id: str, channel: str) -> None:
+        """Agrega ``channel`` a los canales vistos del ítem (idempotente y ordenado)."""
         channels = set(seen_map.get(item_id, []))
         channels.add(channel)
         seen_map[item_id] = sorted(channels)
@@ -56,6 +62,7 @@ class StateStore:
     ) -> None:
         queue = self.load_queue()
         now = datetime.now(timezone.utc)
+        # attempts arranca en 1 porque el envío inicial ya se intentó y falló.
         queue.append(
             {
                 "channel": channel,

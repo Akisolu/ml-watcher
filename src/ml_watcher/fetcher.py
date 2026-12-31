@@ -15,6 +15,12 @@ FetcherFn = Callable[[str, str, int], list[dict[str, Any]]]
 
 
 def fetch_mercadolibre_api(site_id: str, query: str, limit: int) -> list[dict[str, Any]]:
+    """Consulta el endpoint público de búsqueda de MercadoLibre.
+
+    Devuelve la lista ``results`` (vacía si falta o no es una lista). El endpoint
+    puede responder ``403 Forbidden`` a peticiones anónimas; la excepción se propaga
+    para que ``collect_candidates`` la registre y aplique el fallback.
+    """
     params = urllib.parse.urlencode({"q": query, "limit": limit})
     url = f"https://api.mercadolibre.com/sites/{site_id}/search?{params}"
     req = urllib.request.Request(
@@ -31,6 +37,11 @@ def fetch_mercadolibre_api(site_id: str, query: str, limit: int) -> list[dict[st
 
 
 def fetch_from_json_fixture(fixture_path: Path) -> list[dict[str, Any]]:
+    """Carga ítems desde un fixture JSON local.
+
+    Acepta una lista en la raíz o un objeto con la forma ``{"results": [...]}``.
+    Cualquier otra forma devuelve una lista vacía.
+    """
     payload = json.loads(fixture_path.read_text(encoding="utf-8"))
     if isinstance(payload, list):
         return payload
@@ -40,6 +51,13 @@ def fetch_from_json_fixture(fixture_path: Path) -> list[dict[str, Any]]:
 
 
 def matches_filters(item: dict[str, Any], cfg: WatchConfig) -> bool:
+    """Indica si un ítem cumple los filtros de la configuración.
+
+    - Keywords: comparación por substring sin distinguir mayúsculas; basta con que
+      coincida una de ``required_keywords`` (OR).
+    - Precio: ``max_price`` es inclusivo. Si el ítem no trae un precio numérico, el
+      filtro de precio no lo descarta.
+    """
     title = str(item.get("title", "")).lower()
     if cfg.required_keywords and not any(kw.lower() in title for kw in cfg.required_keywords):
         return False
@@ -56,6 +74,15 @@ def collect_candidates(
     fetcher: FetcherFn = fetch_mercadolibre_api,
     fallback_items: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
+    """Ejecuta todas las consultas y devuelve los ítems que pasan los filtros.
+
+    Los resultados se deduplican por ``id``; si dos consultas devuelven el mismo
+    ítem, prevalece el de la última consulta procesada. Los errores por consulta se
+    registran y se continúa con las demás.
+
+    ``fallback_items`` solo se usa si todas las consultas fallaron y no se encontró
+    nada; si tampoco produce coincidencias se lanza ``RuntimeError``.
+    """
     found: dict[str, dict[str, Any]] = {}
     errors: list[str] = []
 
@@ -83,6 +110,7 @@ def collect_candidates(
             }
 
     if errors and not found:
+        # Fallback offline: útil para tests y fixtures cuando la API rechaza las queries.
         if fallback_items:
             LOG.info("Usando %d ítem(s) de respaldo tras fallo de consulta.", len(fallback_items))
             for item in fallback_items:

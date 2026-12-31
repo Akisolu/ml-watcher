@@ -9,6 +9,14 @@ from .config import SmtpConfig, WatchConfig
 
 
 class Notifier(Protocol):
+    """Contrato que debe cumplir todo canal de notificación.
+
+    ``name`` identifica al canal (y debe coincidir con la clave usada en
+    ``build_notifiers`` y en la cola de pendientes). ``send`` debe lanzar una
+    excepción si la entrega falla; el encolado y los reintentos los gestiona
+    ``runner.py`` usando ``retry_delay_hours`` y ``max_attempts``.
+    """
+
     name: str
     retry_delay_hours: float
     max_attempts: int
@@ -47,6 +55,7 @@ class EmailNotifier:
         msg = self._build_message(subject, items)
         context = ssl.create_default_context()
 
+        # La autenticación es opcional: solo se hace login si hay username configurado.
         if self.cfg.use_starttls:
             with smtplib.SMTP(self.cfg.host, self.cfg.port, timeout=self.cfg.timeout_seconds) as server:
                 server.ehlo()
@@ -68,6 +77,12 @@ class EmailNotifier:
 
 
 def build_notifiers(cfg: WatchConfig, channels: list[str]) -> dict[str, Notifier]:
+    """Construye el registro de canales activos.
+
+    Los nombres se normalizan a minúsculas y se deduplican como claves del dict.
+    Un canal desconocido lanza ``ValueError``; activar ``email`` sin sección SMTP
+    también lanza ``ValueError``.
+    """
     registry: dict[str, Notifier] = {}
     for ch in channels:
         normalized = ch.strip().lower()

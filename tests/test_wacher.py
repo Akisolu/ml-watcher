@@ -40,13 +40,17 @@ def _sample_item(item_id: str = "MLV123", price: float = 45.0) -> dict:
 
 
 class WatcherTests(unittest.TestCase):
+    """Pruebas de comportamiento: filtros, fallback 403, reporte y cola de reintentos."""
+
     def test_matches_filters_keyword_and_price(self) -> None:
+        """Los filtros exigen keyword (OR) y respetan el precio máximo inclusivo."""
         cfg = _make_config(Path("."))
         self.assertTrue(matches_filters(_sample_item(price=45.0), cfg))
         self.assertFalse(matches_filters({"id": "1", "title": "Cable USB generico", "price": 10.0}, cfg))
         self.assertFalse(matches_filters(_sample_item(price=250.0), cfg))
 
     def test_403_does_not_create_state_files(self) -> None:
+        """Un fallo de la API no debe crear ni modificar archivos de estado."""
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp) / "state"
             cfg = _make_config(state_dir)
@@ -68,6 +72,7 @@ class WatcherTests(unittest.TestCase):
             self.assertFalse((state_dir / "pending_alerts.json").exists())
 
     def test_collect_candidates_uses_fallback_on_403(self) -> None:
+        """Si todas las queries fallan, se usan los fallback_items configurados."""
         cfg = _make_config(Path("."))
 
         def boom(*_args: object, **_kwargs: object) -> list[dict]:
@@ -78,6 +83,7 @@ class WatcherTests(unittest.TestCase):
         self.assertEqual(items[0]["query"], "fallback")
 
     def test_default_print_report_and_no_email_without_flag(self) -> None:
+        """Por defecto se imprime el reporte y no se activa ningún notificador."""
         with tempfile.TemporaryDirectory() as tmp:
             cfg = _make_config(Path(tmp) / "state")
             stdout = io.StringIO()
@@ -95,6 +101,7 @@ class WatcherTests(unittest.TestCase):
             self.assertIn("MLV101", stdout.getvalue())
 
     def test_no_report_flag_silences_stdout(self) -> None:
+        """print_report=False no escribe nada en stdout."""
         with tempfile.TemporaryDirectory() as tmp:
             cfg = _make_config(Path(tmp) / "state")
             stdout = io.StringIO()
@@ -108,6 +115,7 @@ class WatcherTests(unittest.TestCase):
             self.assertEqual(stdout.getvalue(), "")
 
     def test_smtp_failure_enqueues_and_flush_retries_then_marks_seen(self) -> None:
+        """Fallo SMTP -> encola sin marcar visto; reintento exitoso -> drena y marca."""
         with tempfile.TemporaryDirectory() as tmp:
             state_dir = Path(tmp) / "state"
             smtp = SmtpConfig(
