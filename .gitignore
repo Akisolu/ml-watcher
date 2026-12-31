@@ -1,4 +1,11 @@
-state/
-config.json
-.end
 __pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+config.json
+config.*.json
+state/
+state_*/
+.env

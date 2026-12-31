@@ -1,0 +1,27 @@
+{
+  "site_id": "MLV",
+  "queries": [
+    "ejemplo consulta"
+  ],
+  "required_keywords": [],
+  "limit_per_query": 20,
+  "max_price": null,
+  "state_dir": "./state",
+  "notifications": {
+    "enabled": []
+  },
+  "smtp": {
+    "host": "smtp.example.com",
+    "port": 587,
+    "username": "",
+    "password": "",
+    "from": "alerts@example.com",
+    "to": [
+      "recipient@example.com"
+    ],
+    "starttls": true,
+    "timeout_seconds": 20,
+    "retry_delay_hours": 6.0,
+    "max_attempts": 0
+  }
+}
