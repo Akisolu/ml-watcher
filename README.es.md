@@ -22,6 +22,8 @@ Guía para nuevos usuarios:
 
 El workflow de ejemplo espera estos secrets del repositorio: `ML_WATCHER_SMTP_HOST`, `ML_WATCHER_SMTP_PORT`, `ML_WATCHER_SMTP_STARTTLS`, `ML_WATCHER_SMTP_FROM`, `ML_WATCHER_SMTP_TO` (separados por coma), `ML_WATCHER_SMTP_USER` y `ML_WATCHER_SMTP_PASS`. El `config.watch.json` de la rama solo contiene búsquedas, filtros y el directorio de estado; los valores SMTP se inyectan en tiempo de ejecución para que direcciones y credenciales nunca queden en git.
 
+El workflow también espera los secrets OAuth de MercadoLibre: `ML_WATCHER_ML_CLIENT_ID`, `ML_WATCHER_ML_CLIENT_SECRET` y `ML_WATCHER_ML_REFRESH_TOKEN`. Como MercadoLibre rota el refresh token en cada uso, el workflow lo renueva al inicio de cada corrida y guarda el nuevo valor en `ML_WATCHER_ML_REFRESH_TOKEN` mediante `gh secret set`; eso requiere un secret `ML_WATCHER_GH_PAT` con permiso de escritura sobre los secrets del repositorio.
+
 ## Arquitectura
 
 ```text
@@ -148,6 +150,43 @@ export ML_WATCHER_SMTP_PASS='password'
 
 `max_attempts` es `0` por defecto, lo que significa reintentar hasta que la entrega funcione. Un valor positivo descarta una alerta después de alcanzar esa cantidad de intentos.
 
+## Autenticación de la API de MercadoLibre (OAuth)
+
+MercadoLibre puede responder `403 Forbidden` a búsquedas anónimas. El fetcher envía `Authorization: Bearer <token>` cuando la variable de entorno `ML_WATCHER_ML_ACCESS_TOKEN` está definida (se carga en `WatchConfig.ml_access_token`).
+
+Para obtener los tokens iniciales:
+
+1. Crea una aplicación en el DevCenter de MercadoLibre de tu país (Venezuela: `https://developers.mercadolibre.com.ve/devcenter/`). Registra una URI de redirección HTTPS (por ejemplo `https://example.com/callback`), habilita permisos de lectura y acceso offline, y deja PKCE desactivado para este flujo simple. Anota el APP ID y el Secret Key.
+2. Genera la URL de autorización y ábrela en el navegador:
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth auth-url \
+  --client-id APP_ID \
+  --redirect-uri https://example.com/callback
+```
+
+3. Inicia sesión, autoriza la aplicación y copia el parámetro `code` de la URL de redirección en la barra de direcciones (la página puede no cargar).
+4. Canjea el código por tokens:
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth exchange \
+  --client-id APP_ID \
+  --client-secret SECRET_KEY \
+  --code CODE \
+  --redirect-uri https://example.com/callback
+```
+
+Guarda el `refresh_token` de la salida. Los access tokens expiran en unas pocas horas (`expires_in`). Los refresh tokens son de un solo uso: cada renovación devuelve un `refresh_token` nuevo que reemplaza al anterior.
+
+```bash
+PYTHONPATH=src python -m ml_watcher.oauth refresh \
+  --client-id APP_ID \
+  --client-secret SECRET_KEY \
+  --refresh-token REFRESH_TOKEN
+```
+
+Usa el `access_token` resultante como `ML_WATCHER_ML_ACCESS_TOKEN` para corridas locales. El workflow programado hace la renovación y rotación del secret automáticamente.
+
 ## Notificaciones y reintentos
 
 Por cada canal activo, el runner envía únicamente los ítems que todavía no estén marcados como vistos para ese canal. Una entrega correcta marca el ítem como visto para ese canal. Si falla la entrega, la alerta se añade a `pending_alerts.json` y el ítem permanece sin marcar como visto para ese canal.
@@ -200,4 +239,4 @@ El endpoint público `GET /sites/{site_id}/search` de MercadoLibre puede respond
 }
 ```
 
-Cuando falla una consulta, `collect_candidates` registra el error. No crea ni modifica `seen_items.json` ni `pending_alerts.json` como efecto secundario de un fallo de consulta. Si todas las consultas fallan, genera `RuntimeError`, a menos que se proporcionen `fallback_items` y al menos uno coincida con los filtros configurados. Por lo tanto, `collect_candidates(..., fallback_items=[...])` permite pruebas offline y fixtures. `fetch_from_json_fixture()` también puede cargar una lista JSON o un objeto que contenga una lista `results`.
+Cuando falla una consulta, `collect_candidates` registra el error. Para acceso confiable se necesita un access token: ver "Autenticación de la API de MercadoLibre (OAuth)". `collect_candidates` no crea ni modifica `seen_items.json` ni `pending_alerts.json` como efecto secundario de un fallo de consulta. Si todas las consultas fallan, genera `RuntimeError`, a menos que se proporcionen `fallback_items` y al menos uno coincida con los filtros configurados. Por lo tanto, `collect_candidates(..., fallback_items=[...])` permite pruebas offline y fixtures. `fetch_from_json_fixture()` también puede cargar una lista JSON o un objeto que contenga una lista `results`.
