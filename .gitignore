@@ -6,6 +6,7 @@ build/
 .pytest_cache/
 config.json
 config.*.json
+!config.watch.json
 state/
 state_*/
 .env

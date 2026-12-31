@@ -1,0 +1,18 @@
+{
+  "site_id": "MLV",
+  "queries": [
+    "wii u gamepad"
+  ],
+  "required_keywords": [
+    "wii u",
+    "gamepad"
+  ],
+  "limit_per_query": 20,
+  "max_price": null,
+  "state_dir": "./watch-state",
+  "notifications": {
+    "enabled": [
+      "email"
+    ]
+  }
+}
