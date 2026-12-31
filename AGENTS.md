@@ -28,6 +28,8 @@ tests/
 
 config.example.json  # Plantilla genérica
 config.watch.json    # Configuración del watch (solo rama watch/wii-u-gamepad)
+docs/
+└── adding-a-notifier.md  # Guía completa para agregar un canal de notificación
 .github/workflows/   # CI, workflow programado del watch y Test Email manual
 README.md / README.es.md
 ```
@@ -141,7 +143,7 @@ Las pruebas simulan la red con `unittest.mock`; no necesitan acceso a internet n
 - **Configuración:** agrega campos nuevos a `WatchConfig`/`SmtpConfig` con valor por defecto y documenta el campo en `config.example.json`, `README.md` y `README.es.md`. Las credenciales se leen de variables de entorno y sobrescriben el JSON.
 - **Fetcher:** `fetch_mercadolibre_api(site_id, query, limit, *, access_token=None)` debe seguir enviando `Authorization: Bearer` solo si hay token. `collect_candidates` registra errores por consulta, aplica `fallback_items` si todas fallan y lanza `RuntimeError` si no hay coincidencias de respaldo. Un fallo de consulta **no** debe crear ni modificar `seen_items.json` ni `pending_alerts.json`.
 - **Estado:** toda escritura JSON pasa por `storage.py` (temporal + `Path.replace`) para mantener atomicidad. No escribas estado directamente desde el fetcher o los notifiers.
-- **Notifiers:** implementa el protocolo `Notifier` (`name`, `retry_delay_hours`, `max_attempts`, `send(subject, items)`), regístralo en `build_notifiers()` y expón el nombre en `--channel`. Lanza excepción si falla la entrega; el runner y `storage.py` manejan reintentos y deduplicación. `send_test_email(cfg)` y `--test-email` deben enviar un correo real sin consultar MercadoLibre ni modificar estado.
+- **Notifiers:** implementa el protocolo `Notifier` (`name`, `retry_delay_hours`, `max_attempts`, `send(subject, items)`), regístralo en `build_notifiers()` y expón el nombre en `--channel`. Lanza excepción si falla la entrega; el runner y `storage.py` manejan reintentos y deduplicación. `send_test_email(cfg)` y `--test-email` deben enviar un correo real sin consultar MercadoLibre ni modificar estado. Al crear un canal nuevo, sigue [docs/adding-a-notifier.md](docs/adding-a-notifier.md).
 - **Pruebas:** usa `unittest`, sin red real. En `main` los fixtures deben ser genéricos (por ejemplo RJ45), nunca específicos de Wii U ni de un watch concreto. Agrega pruebas para cada cambio de comportamiento y ejecuta la suite completa antes de commitear.
 - **Secretos:** nunca escribas correos, contraseñas, tokens, PATs ni `config.json` en el repo. No imprimas tokens en logs; en GitHub Actions usa `::add-mask::`.
 - **Workflows:** cualquier secret nuevo debe pasarse por `env:` desde `${{ secrets.* }}` y documentarse en ambos READMEs. Si agregas un workflow programado, recuerda que `schedule` solo corre desde la rama por defecto.
