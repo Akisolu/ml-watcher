@@ -28,6 +28,42 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Refresh MercadoLibre access token
+        env:
+          ML_WATCHER_ML_CLIENT_ID: ${{ secrets.ML_WATCHER_ML_CLIENT_ID }}
+          ML_WATCHER_ML_CLIENT_SECRET: ${{ secrets.ML_WATCHER_ML_CLIENT_SECRET }}
+          ML_WATCHER_ML_REFRESH_TOKEN: ${{ secrets.ML_WATCHER_ML_REFRESH_TOKEN }}
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from ml_watcher.oauth import refresh_access_token
+
+          tokens = refresh_access_token(
+              os.environ["ML_WATCHER_ML_CLIENT_ID"],
+              os.environ["ML_WATCHER_ML_CLIENT_SECRET"],
+              os.environ["ML_WATCHER_ML_REFRESH_TOKEN"],
+          )
+          access_token = tokens["access_token"]
+          refresh_token = tokens["refresh_token"]
+          print(f"::add-mask::{access_token}")
+          print(f"::add-mask::{refresh_token}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"ML_WATCHER_ML_ACCESS_TOKEN={access_token}\n")
+          Path("new_refresh_token.txt").write_text(refresh_token, encoding="utf-8")
+          PY
+
+      - name: Save rotated refresh token
+        env:
+          GH_TOKEN: ${{ secrets.ML_WATCHER_GH_PAT }}
+        run: gh secret set ML_WATCHER_ML_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < new_refresh_token.txt
+
+      - name: Remove temporary token file
+        if: always()
+        run: rm -f new_refresh_token.txt
+
       - name: Render config from secrets
         env:
           ML_WATCHER_SMTP_HOST: ${{ secrets.ML_WATCHER_SMTP_HOST }}
